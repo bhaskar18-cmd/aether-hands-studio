@@ -4,13 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aether Hands Studio — Create Anything in Mid-Air</title>
-  <meta name="description" content="Create 3D shapes, voxel buildings, and glowing air art using just your hands via webcam. Privacy-safe joint calibration (no fingerprints read), voice commands, and .GLB/.OBJ export." />
+  <meta name="description" content="Create 3D shapes, voxel buildings, and glowing air art using just your hands via webcam. Fullscreen AR camera mode, privacy-safe joint calibration (no fingerprints read), mirror symmetry, templates, voice commands, and .GLB/.OBJ export." />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 
-  <!-- Three.js ES Module Import Map -->
   <script type="importmap">
     {
       "imports": {
@@ -20,10 +19,12 @@
     }
   </script>
 
-  <!-- MediaPipe Hands (runs 100% locally in browser, no server uploads) -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 </head>
 <body>
+  <!-- Fullscreen AR Camera Background Canvas (behind transparent 3D scene) -->
+  <canvas id="ar-bg-canvas" class="ar-bg-canvas hidden"></canvas>
+
   <!-- Full-screen 3D Canvas -->
   <div id="canvas-container">
     <canvas id="scene-canvas"></canvas>
@@ -32,16 +33,21 @@
   <!-- Hidden source video processed only in local memory -->
   <video id="webcam-video" autoplay playsinline muted></video>
 
-  <!-- Live Corner Camera PiP (shown after calibration unlocks studio) -->
+  <!-- Live Corner Camera PiP (shown when in PiP mode) -->
   <div id="camera-pip" class="camera-pip hidden" title="Live hand skeleton tracking (local only)">
-    <canvas id="pip-canvas" width="240" height="180"></canvas>
+    <canvas id="pip-canvas" width="260" height="190"></canvas>
     <div class="pip-badge">
       <span class="dot live"></span>
-      <span>LOCAL TRACKING</span>
+      <span>LOCAL ONLY</span>
     </div>
-    <button id="pip-toggle-btn" class="pip-toggle" title="Toggle video preview">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-    </button>
+    <div class="pip-controls">
+      <button id="pip-expand-btn" class="pip-icon-btn" title="Expand camera to Fullscreen AR">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      </button>
+      <button id="pip-toggle-btn" class="pip-icon-btn" title="Toggle video / skeleton wireframe">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
   </div>
 
   <!-- ==================== PRIVACY-SAFE HAND CALIBRATION GATE ==================== -->
@@ -57,12 +63,11 @@
           </svg>
         </div>
         <div>
-          <h1>AETHER HANDS <span class="accent">STUDIO</span></h1>
-          <p class="subtitle">Spatial 3D Creation • Build Anything With Your Hands</p>
+          <h1>AETHER HANDS <span class="accent">STUDIO</span> <span class="ver-pill">v2</span></h1>
+          <p class="subtitle">Spatial 3D Creation • Fullscreen AR • Adaptive Hand Controls</p>
         </div>
       </div>
 
-      <!-- Safety & Privacy Guarantee Banner -->
       <div class="safety-banner" role="note">
         <div class="safety-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -72,20 +77,18 @@
         </div>
         <div class="safety-copy">
           <strong>Safety First: No Fingerprints Read</strong>
-          <span>This scan only calibrates <strong>21 basic joint coordinates</strong> (knuckles &amp; palm span) inside your browser RAM to unlock air controls. Zero fingerprint ridges, zero photos stored, zero data uploaded.</span>
+          <span>Only calibrates <strong>21 basic joint coordinates</strong> (knuckles &amp; palm span) inside your browser RAM to unlock air controls. Zero fingerprint ridges, zero photos stored, zero data uploaded.</span>
         </div>
       </div>
 
-      <!-- Holographic Hand Scanner Viewport -->
       <div class="scanner-viewport">
-        <canvas id="scan-canvas" width="480" height="320"></canvas>
+        <canvas id="scan-canvas" width="520" height="325"></canvas>
         <div class="scanner-hud-corners">
           <span class="c tl"></span><span class="c tr"></span>
           <span class="c bl"></span><span class="c br"></span>
         </div>
         <div id="scan-line" class="scan-line"></div>
 
-        <!-- Circular progress ring overlay -->
         <div class="scan-ring-wrapper">
           <svg class="scan-ring" viewBox="0 0 120 120">
             <circle class="ring-bg" cx="60" cy="60" r="52" />
@@ -97,7 +100,6 @@
           </div>
         </div>
 
-        <!-- Subtle hand target silhouette before camera starts -->
         <div id="scan-placeholder" class="scan-placeholder">
           <svg width="78" height="78" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.9">
             <path d="M18 11V6a2 2 0 0 0-4 0v5"/>
@@ -109,7 +111,6 @@
         </div>
       </div>
 
-      <!-- Calibration Telemetry Chips -->
       <div class="telemetry-row">
         <div class="tele-chip">
           <span class="tele-label">FINGERPRINTS</span>
@@ -129,10 +130,8 @@
         </div>
       </div>
 
-      <!-- Error / Camera Feedback -->
       <div id="scan-error" class="scan-error hidden" role="alert"></div>
 
-      <!-- Action Buttons -->
       <div class="scan-actions">
         <button id="start-scan-btn" class="btn-primary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -148,9 +147,9 @@
     </div>
   </div>
 
-  <!-- ==================== MAIN STUDIO HUD (UNLOCKED AFTER SCAN) ==================== -->
+  <!-- ==================== MAIN STUDIO HUD ==================== -->
   <div id="studio-hud" class="studio-hud hidden">
-    <!-- Top Header Bar -->
+    <!-- Top Bar -->
     <header class="hud-top glass-panel">
       <div class="hud-brand">
         <span class="brand-dot"></span>
@@ -163,7 +162,7 @@
           <span id="tracking-pill-text">CALIBRATED</span>
         </div>
         <div id="gesture-pill" class="status-pill subtle">
-          <span id="gesture-pill-text">GESTURE: IDLE</span>
+          <span id="gesture-pill-text">IDLE</span>
         </div>
         <div class="status-pill mono">
           <span id="object-count">0</span>&nbsp;OBJS
@@ -171,76 +170,86 @@
       </div>
 
       <div class="hud-top-actions">
+        <button id="ar-mode-btn" class="hud-btn" title="Toggle Fullscreen AR Camera behind 3D canvas">
+          AR Cam
+        </button>
+        <button id="pause-hands-btn" class="hud-btn" title="Pause/Resume hand tracking (Space)">
+          Pause
+        </button>
+        <button id="fullscreen-btn" class="hud-btn" title="Enter/Exit Browser Fullscreen">
+          ⛶ Full
+        </button>
         <button id="voice-btn" class="hud-btn" title="Toggle voice commands">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-            <line x1="12" y1="19" x2="12" y2="23"/>
-            <line x1="8" y1="23" x2="16" y2="23"/>
-          </svg>
-          <span>Voice</span>
+          Mic
         </button>
-        <button id="rescan-btn" class="hud-btn" title="Re-scan & recalibrate hands">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-          </svg>
-          <span>Re-scan</span>
-        </button>
-        <button id="save-btn" class="hud-btn" title="Save creation locally">Save</button>
-        <button id="load-btn" class="hud-btn" title="Load saved creation">Load</button>
-        <div class="export-dropdown">
-          <button id="export-btn" class="hud-btn accent-btn" title="Export 3D model">
-            Export ▾
-          </button>
+        <div class="dropdown-wrap">
+          <button id="templates-btn" class="hud-btn">Templates ▾</button>
+          <div id="templates-menu" class="dropdown-menu hidden">
+            <button data-template="citadel">Holographic Citadel</button>
+            <button data-template="city">Cyber City Block</button>
+            <button data-template="satellite">Orbital Satellite</button>
+            <button data-template="garden">Crystal Garden</button>
+          </div>
+        </div>
+        <button id="rescan-btn" class="hud-btn" title="Re-scan & recalibrate hands">Re-scan</button>
+        <button id="snapshot-btn" class="hud-btn" title="Save PNG screenshot (includes AR camera)">PNG</button>
+        <div class="dropdown-wrap">
+          <button id="export-btn" class="hud-btn accent-btn">Export ▾</button>
           <div id="export-menu" class="dropdown-menu hidden">
             <button data-export="glb">Download .GLB (Blender / AR)</button>
             <button data-export="obj">Download .OBJ (3D Printing)</button>
+            <button data-export="save">Save to Browser</button>
+            <button data-export="load">Load from Browser</button>
           </div>
         </div>
         <button id="help-btn" class="hud-btn icon-only" title="Gesture & Voice Guide">?</button>
       </div>
     </header>
 
-    <!-- Left Dock: Modes & Shapes -->
-    <aside class="hud-left glass-panel">
+    <!-- Collapse toggles for Side Panels -->
+    <button id="toggle-left-btn" class="panel-collapse-btn left" title="Hide/Show Tools Panel">◀</button>
+    <button id="toggle-right-btn" class="panel-collapse-btn right" title="Hide/Show Style & Tuning Panel">▶</button>
+
+    <!-- Left Dock: Modes, Symmetry, Shapes, Size -->
+    <aside id="hud-left" class="hud-left glass-panel">
       <div class="panel-section">
         <div class="section-label">CREATION MODE</div>
         <div class="mode-grid">
-          <button class="mode-btn active" data-mode="draw" title="Pinch to draw 3D glowing ribbons">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
-            <span>Draw</span>
-          </button>
-          <button class="mode-btn" data-mode="blocks" title="Snap-to-grid voxel builder for buildings">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-            <span>Blocks</span>
-          </button>
-          <button class="mode-btn" data-mode="shapes" title="Spawn & arrange 3D primitive shapes">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="5"/><polygon points="15 10 22 21 8 21 15 10"/></svg>
-            <span>Shapes</span>
-          </button>
-          <button class="mode-btn" data-mode="erase" title="Point or click to remove pieces">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l10-10c.6-.6 1.5-.6 2.1 0l6 6c.6.6.6 1.5 0 2.1L13 20"/></svg>
-            <span>Erase</span>
-          </button>
+          <button class="mode-btn active" data-mode="draw" title="Pinch to draw 3D glowing ribbons (1)">Draw</button>
+          <button class="mode-btn" data-mode="blocks" title="Snap-to-grid voxel blocks (2)">Blocks</button>
+          <button class="mode-btn" data-mode="shapes" title="Spawn 3D shapes (3)">Shapes</button>
+          <button class="mode-btn" data-mode="move" title="Pinch/drag to grab & move objects (4)">Move</button>
+          <button class="mode-btn wide" data-mode="erase" title="Point/fist/click to erase (5)">Erase</button>
         </div>
       </div>
 
-      <!-- Shape Picker (for Shapes mode) -->
-      <div class="panel-section" id="shape-picker-section">
+      <div class="panel-section">
+        <div class="section-label">MIRROR SYMMETRY</div>
+        <div class="sym-grid">
+          <button class="sym-btn active" data-sym="none">Off</button>
+          <button class="sym-btn" data-sym="x">X</button>
+          <button class="sym-btn" data-sym="z">Z</button>
+          <button class="sym-btn" data-sym="radial4">4×</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
         <div class="section-label">3D SHAPE</div>
         <div class="shape-grid">
-          <button class="shape-btn active" data-shape="box" title="Cube">Cube</button>
-          <button class="shape-btn" data-shape="sphere" title="Sphere">Sphere</button>
-          <button class="shape-btn" data-shape="cylinder" title="Cylinder">Cylinder</button>
-          <button class="shape-btn" data-shape="cone" title="Cone">Cone</button>
-          <button class="shape-btn" data-shape="torus" title="Torus Ring">Torus</button>
-          <button class="shape-btn" data-shape="pyramid" title="Pyramid">Pyramid</button>
-          <button class="shape-btn" data-shape="arch" title="Arch Bridge">Arch</button>
+          <button class="shape-btn active" data-shape="box">Cube</button>
+          <button class="shape-btn" data-shape="sphere">Sphere</button>
+          <button class="shape-btn" data-shape="cylinder">Cylinder</button>
+          <button class="shape-btn" data-shape="cone">Cone</button>
+          <button class="shape-btn" data-shape="torus">Torus</button>
+          <button class="shape-btn" data-shape="pyramid">Pyramid</button>
+          <button class="shape-btn" data-shape="arch">Arch</button>
+          <button class="shape-btn" data-shape="crystal">Crystal</button>
+          <button class="shape-btn" data-shape="knot">Knot</button>
+          <button class="shape-btn" data-shape="wedge">Wedge</button>
+          <button class="shape-btn" data-shape="stairs">Stairs</button>
         </div>
       </div>
 
-      <!-- Size & Snap -->
       <div class="panel-section">
         <div class="section-label">
           <span>BRUSH / SIZE</span>
@@ -251,11 +260,15 @@
           <span>Snap to 3D Grid</span>
           <input type="checkbox" id="snap-toggle" checked />
         </label>
+        <label class="toggle-row">
+          <span>Auto-Spin Turntable</span>
+          <input type="checkbox" id="spin-toggle" />
+        </label>
       </div>
     </aside>
 
-    <!-- Right Dock: Materials, Colors & Depth -->
-    <aside class="hud-right glass-panel">
+    <!-- Right Dock: Materials, Colors, Lighting, Camera & Hand Reliability Tuning -->
+    <aside id="hud-right" class="hud-right glass-panel">
       <div class="panel-section">
         <div class="section-label">MATERIAL</div>
         <div class="material-grid">
@@ -271,20 +284,30 @@
       <div class="panel-section">
         <div class="section-label">COLOR</div>
         <div class="color-swatches">
-          <button class="swatch active" data-color="#00f0ff" style="--c:#00f0ff" title="Arc Cyan"></button>
-          <button class="swatch" data-color="#ffaa2b" style="--c:#ffaa2b" title="Stark Amber"></button>
-          <button class="swatch" data-color="#ff3b6b" style="--c:#ff3b6b" title="Pulse Red"></button>
-          <button class="swatch" data-color="#00e599" style="--c:#00e599" title="Emerald"></button>
-          <button class="swatch" data-color="#8b5cf6" style="--c:#8b5cf6" title="Quantum Violet"></button>
-          <button class="swatch" data-color="#3b82f6" style="--c:#3b82f6" title="Cobalt"></button>
-          <button class="swatch" data-color="#fde047" style="--c:#fde047" title="Solar Gold"></button>
-          <button class="swatch" data-color="#e2e8f0" style="--c:#e2e8f0" title="Titanium"></button>
-          <button class="swatch" data-color="#b47b4e" style="--c:#b47b4e" title="Oak"></button>
-          <button class="swatch" data-color="#64748b" style="--c:#64748b" title="Slate"></button>
+          <button class="swatch active" data-color="#00f0ff" style="--c:#00f0ff"></button>
+          <button class="swatch" data-color="#ffaa2b" style="--c:#ffaa2b"></button>
+          <button class="swatch" data-color="#ff3b6b" style="--c:#ff3b6b"></button>
+          <button class="swatch" data-color="#00e599" style="--c:#00e599"></button>
+          <button class="swatch" data-color="#8b5cf6" style="--c:#8b5cf6"></button>
+          <button class="swatch" data-color="#3b82f6" style="--c:#3b82f6"></button>
+          <button class="swatch" data-color="#fde047" style="--c:#fde047"></button>
+          <button class="swatch" data-color="#e2e8f0" style="--c:#e2e8f0"></button>
+          <button class="swatch" data-color="#b47b4e" style="--c:#b47b4e"></button>
+          <button class="swatch" data-color="#64748b" style="--c:#64748b"></button>
         </div>
         <div class="custom-color-row">
           <label for="custom-color">Custom</label>
           <input type="color" id="custom-color" value="#00f0ff" />
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-label">LIGHTING</div>
+        <div class="material-grid">
+          <button class="light-btn active" data-light="arc">Arc Lab</button>
+          <button class="light-btn" data-light="sunset">Sunset</button>
+          <button class="light-btn" data-light="studio">Studio</button>
+          <button class="light-btn" data-light="space">Space</button>
         </div>
       </div>
 
@@ -294,25 +317,43 @@
           <span id="depth-value" class="mono">0.0</span>
         </div>
         <input type="range" id="depth-slider" min="-6" max="6" step="0.2" value="0" />
-        <div class="depth-hint">Pinch &amp; move hand closer/further to adjust depth automatically</div>
+
+        <div class="section-label" style="margin-top:4px;">
+          <span>SMOOTHING</span>
+          <span id="smooth-value" class="mono">58%</span>
+        </div>
+        <input type="range" id="smooth-slider" min="0.15" max="0.86" step="0.02" value="0.58" />
+
+        <div class="section-label" style="margin-top:4px;">
+          <span>PINCH SENSITIVITY</span>
+          <span id="pinch-value" class="mono">0.34</span>
+        </div>
+        <input type="range" id="pinch-slider" min="0.22" max="0.46" step="0.01" value="0.34" />
+
+        <div class="section-label" style="margin-top:4px;">
+          <span>AR CAM DIM</span>
+          <span id="ardim-value" class="mono">32%</span>
+        </div>
+        <input type="range" id="ardim-slider" min="0" max="0.75" step="0.05" value="0.32" />
       </div>
     </aside>
 
     <!-- Bottom Action Bar -->
     <footer class="hud-bottom glass-panel">
       <div class="bottom-actions">
-        <button id="undo-btn" class="hud-btn" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button id="undo-btn" class="hud-btn" title="Undo (Ctrl+Z or Peace gesture)">↶ Undo</button>
         <button id="redo-btn" class="hud-btn" title="Redo (Ctrl+Y)">↷ Redo</button>
-        <button id="demo-btn" class="hud-btn" title="Load a sample holographic citadel">✦ Starter Build</button>
+        <button id="cam-view-btn" class="hud-btn" title="Cycle camera: PiP → Fullscreen AR → Skeleton → Hidden">Cam: PiP</button>
         <button id="reset-cam-btn" class="hud-btn" title="Reset camera angle">⌖ Reset View</button>
         <button id="clear-btn" class="hud-btn danger" title="Clear entire scene">✕ Clear</button>
       </div>
       <div class="gesture-cheat">
-        <span><b>Pinch</b> Create</span>
-        <span><b>Open Palm</b> Orbit</span>
-        <span><b>Two Hands</b> Zoom</span>
+        <span><b>Pinch</b> Create/Grab</span>
+        <span><b>Palm</b> Orbit</span>
+        <span><b>2 Hands</b> Zoom</span>
+        <span><b>Peace</b> Undo</span>
         <span><b>Fist</b> Erase</span>
-        <span><b>Mouse</b> Drag/Click</span>
+        <span><b>Space</b> Pause</span>
       </div>
     </footer>
   </div>
@@ -321,40 +362,39 @@
   <div id="help-modal" class="modal-overlay hidden">
     <div class="modal-card glass-panel">
       <div class="modal-header">
-        <h2>Controls &amp; Voice Guide</h2>
+        <h2>Controls, AR Camera &amp; Voice Guide</h2>
         <button id="close-help-btn" class="hud-btn icon-only">✕</button>
       </div>
       <div class="modal-body">
         <div class="guide-grid">
           <div class="guide-col">
-            <h3>Hand Gestures</h3>
+            <h3>Reliable Hand Gestures</h3>
             <ul>
-              <li><strong>Pinch (Thumb + Index):</strong> Draw 3D ribbons, place a voxel block, or spawn a 3D shape.</li>
-              <li><strong>Open Palm:</strong> Smoothly orbit the camera around your creation.</li>
+              <li><strong>Pinch (Thumb + Index):</strong> Draw, place block/shape, or grab &amp; move. Hysteresis keeps pinches rock-steady.</li>
+              <li><strong>Open Palm:</strong> Orbit camera around your creation.</li>
               <li><strong>Two Hands Pinch/Spread:</strong> Zoom in/out dynamically.</li>
+              <li><strong>Peace Sign (✌️):</strong> Quick Undo last action.</li>
               <li><strong>Closed Fist:</strong> Erase the piece under your cursor.</li>
-              <li><strong>Mouse Fallback:</strong> Left-click/drag creates, right-drag orbits, scroll zooms.</li>
+              <li><strong>Spacebar / Pause:</strong> Freeze hand input anytime.</li>
             </ul>
           </div>
           <div class="guide-col">
-            <h3>Voice Commands</h3>
+            <h3>Fullscreen AR &amp; Features</h3>
             <ul>
-              <li><strong>Modes:</strong> "draw", "blocks", "shapes", "erase"</li>
-              <li><strong>Shapes:</strong> "cube", "sphere", "cylinder", "cone", "torus", "pyramid", "arch"</li>
-              <li><strong>Materials:</strong> "neon", "matte", "metal", "glass", "wood", "stone"</li>
-              <li><strong>Colors:</strong> "cyan", "red", "blue", "green", "gold", "amber", "purple", "white"</li>
-              <li><strong>Actions:</strong> "undo", "redo", "clear", "save", "load", "export", "demo", "reset view"</li>
+              <li><strong>AR Cam:</strong> Places your live webcam fullscreen behind the transparent 3D scene. Adjust <em>AR Cam Dim</em> on the right.</li>
+              <li><strong>Mirror Symmetry:</strong> Toggle X, Z, or 4× radial symmetry to craft buildings, crowns, or spacecraft fast.</li>
+              <li><strong>Move Mode:</strong> Pick up &amp; drag any piece in 3D space.</li>
+              <li><strong>Voice Commands:</strong> Say "draw", "blocks", "move", "crystal", "knot", "stairs", "gold", "metal", "undo", "clear", "export".</li>
             </ul>
           </div>
         </div>
         <div class="safety-note-small">
-          <strong>Privacy Guarantee:</strong> Aether Hands Studio runs 100% inside your browser. No fingerprints, biometric templates, or camera frames are ever stored or sent to any server.
+          <strong>Privacy Guarantee:</strong> Runs 100% inside your browser. Zero fingerprints, zero biometric templates, and zero camera frames ever leave your device.
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Toast Notifications -->
   <div id="toast-container" class="toast-container"></div>
 
   <script type="module" src="app.js"></script>

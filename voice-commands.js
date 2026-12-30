@@ -105,6 +105,9 @@ export class VoiceController {
     if (text.includes('demo') || text.includes('starter') || text.includes('castle') || text.includes('citadel')) {
       return this.onCommand({ type: 'action', value: 'demo', label: 'Starter Build Loaded' });
     }
+    if (text.includes('camera') || text.includes('fullscreen') || text.includes('ar mode')) {
+      return this.onCommand({ type: 'action', value: 'ar', label: 'Toggle AR Camera' });
+    }
 
     // Modes
     if (text.includes('draw') || text.includes('paint') || text.includes('ribbon')) {
@@ -113,12 +116,15 @@ export class VoiceController {
     if (text.includes('block') || text.includes('voxel') || text.includes('building')) {
       return this.onCommand({ type: 'mode', value: 'blocks', label: 'Mode: Blocks' });
     }
+    if (text.includes('move') || text.includes('grab') || text.includes('drag')) {
+      return this.onCommand({ type: 'mode', value: 'move', label: 'Mode: Move' });
+    }
     if (text.includes('erase') || text.includes('delete')) {
       return this.onCommand({ type: 'mode', value: 'erase', label: 'Mode: Erase' });
     }
 
     // Shapes (auto-switches to shapes mode)
-    const shapes = ['sphere', 'ball', 'cylinder', 'cone', 'torus', 'ring', 'pyramid', 'arch', 'cube', 'box'];
+    const shapes = ['sphere', 'ball', 'cylinder', 'cone', 'torus', 'ring', 'pyramid', 'arch', 'crystal', 'knot', 'wedge', 'stairs', 'cube', 'box'];
     for (const s of shapes) {
       if (text.includes(s)) {
         const mapped = s === 'ball' ? 'sphere' : s === 'ring' ? 'torus' : s === 'cube' ? 'box' : s;
